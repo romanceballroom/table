@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+:root{--bg:#fbf6f3;--fg:#2a2230;--mute:#85798c;--card:#fff;--line:#e8dde2;--ac:#c2417a;--ac2:#f4d9e6;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1620;--fg:#f3eaf1;--mute:#a597ad;--card:#262030;--line:#3a3145;--ac:#f08bb8;--ac2:#3b2540}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;line-height:1.5}
+main{max-width:480px;margin:0 auto;padding:24px 18px 48px}
+h1{font-size:20px;margin:0 0 4px;font-weight:600}
+.sub{color:var(--mute);font-size:14px;margin:0 0 20px}
+.hero{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:26px 20px;text-align:center}
+.hero.flash{background:var(--ac);border-color:var(--ac);color:#fff}
+.hero.flash .big,.hero.flash .lab{color:#fff}
+.lab{color:var(--mute);font-size:14px}
+.big{font-size:84px;line-height:1.1;font-weight:700;color:var(--ac);margin:6px 0}
+.big small{font-size:30px;font-weight:500}
+.mid{font-size:40px;font-weight:700;color:var(--ac);margin:8px 0}
+h2{font-size:15px;margin:26px 0 8px;color:var(--mute);font-weight:500}
+.row{display:flex;justify-content:space-between;padding:11px 14px;border:1px solid var(--line);background:var(--card);border-radius:12px;margin-bottom:6px;font-size:15px}
+.row.now{border-color:var(--ac);background:var(--ac2)}
+.row b{color:var(--ac)}
+.nav{display:flex;gap:10px;margin:14px 0}
+.nav button{flex:1;padding:18px 0;font-size:18px;border:0;border-radius:14px;background:var(--ac);color:#fff}
+.nav .pv{flex:.5;background:var(--mute)}
+.cnt{font-size:14px;color:var(--mute)}
+.row.h{cursor:pointer}
+.ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px;margin:6px 0}
+.ctl select,.ctl input{padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);width:72px}
+.ctl button{padding:7px 12px;border:0;border-radius:8px;background:var(--mute);color:#fff}
+.warn{color:var(--ac);font-size:14px}
+.link{background:none;border:0;color:var(--mute);text-decoration:underline;font-size:14px;margin-top:18px;padding:0}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+var HOSTKEY = <?!= JSON.stringify(hostKey) ?>;
+var app = document.getElementById("app");
+// 分配演算法（index.html 與 demo 共用）
+// 注意：所有手機必須算出一模一樣的結果，所以只用整數運算與固定亂數種子
+function autoT(n) { return Math.max(3, Math.round(n / 5)); }
+
+// ===== 站立換桌：6 輪（前 3 輪＝第一個環節、後 3 輪＝第二個環節）一起排，讓同一個人盡量不重複遇到 =====
+var TPLANS = {};
+function tablePlan(N, T) {
+  var key = N + "_" + T; if (TPLANS[key]) return TPLANS[key];
+  var R = 6, r = rng(777 + N * 13 + T), cnt = [], tb = [], mem = [], sz = sizesFor(N, T), i, x, y, z, k, q, rd;
+  for (i = 0; i < N; i++) cnt.push(new Int8Array(N));
+  for (rd = 0; rd < R; rd++) {
+    var ord = []; for (i = 0; i < N; i++) ord.push(i);
+    for (i = N - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), t = ord[i]; ord[i] = ord[j]; ord[j] = t; }
+    var tt = new Int8Array(N), m = [], p = 0;
+    for (q = 0; q < T; q++) { m.push([]); for (k = 0; k < sz[q]; k++) { var pp = ord[p++]; tt[pp] = q; m[q].push(pp); } }
+    tb.push(tt); mem.push(m);
+    for (q = 0; q < T; q++) for (x = 0; x < m[q].length; x++) for (y = 0; y < m[q].length; y++) if (x !== y) cnt[m[q][x]][m[q][y]]++;
+  }
+  var iters = 60000;
+  for (var it = 0; it < iters; it++) {
+    var thr = Math.floor(3 * (iters - it) / iters);
+    rd = Math.floor(r() * R); x = Math.floor(r() * N); y = Math.floor(r() * N);
+    var A = tb[rd][x], B = tb[rd][y]; if (A === B) continue;
+    var MA = mem[rd][A], MB = mem[rd][B], d = 0, c;
+    for (k = 0; k < MA.length; k++) { z = MA[k]; if (z === x) continue; c = cnt[x][z]; d += (c - 1) * (c - 1) - c * c; c = cnt[y][z]; d += (c + 1) * (c + 1) - c * c; }
+    for (k = 0; k < MB.length; k++) { z = MB[k]; if (z === y) continue; c = cnt[y][z]; d += (c - 1) * (c - 1) - c * c; c = cnt[x][z]; d += (c + 1) * (c + 1) - c * c; }
+    if (d <= thr) {
+      for (k = 0; k < MA.length; k++) { z = MA[k]; if (z === x) continue; cnt[x][z]--; cnt[z][x]--; cnt[y][z]++; cnt[z][y]++; }
+      for (k = 0; k < MB.length; k++) { z = MB[k]; if (z === y) continue; cnt[y][z]--; cnt[z][y]--; cnt[x][z]++; cnt[z][x]++; }
+      MA[MA.indexOf(x)] = y; MB[MB.indexOf(y)] = x; tb[rd][x] = B; tb[rd][y] = A;
+    }
+  }
+  return (TPLANS[key] = tb);
+}
+// i = 號碼 - 1；r = 0..5；回傳 1 起算的桌號。鎖定後才到的人（i >= N0）輪流補進各桌
+function tableOf(i, r, N0, T) {
+  if (i >= N0) return ((i - N0 + r) % T) + 1;
+  return tablePlan(N0, T)[r][i] + 1;
+}
+// 攤位：6 種順序輪流發給每個人，每輪每攤人數都平均；任何到場人數都平衡
+function stationOf(i, k) {
+  var g = Math.floor(i / 3), s = (i % 3 + g) % 3;
+  return g % 2 ? (s + 2 * k) % 3 : (s + k) % 3;
+}
+
+// ===== 攤位②聊天卡牌：中途換組的事先分配 =====
+function rng(seed) { var a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function sizesFor(m, q) { var b = Math.floor(m / q), e = m % q, s = []; for (var i = 0; i < q; i++) s.push(b + (i < e ? 1 : 0)); return s; }
+var CPLANS = {};
+function planOne(P, cnt, seed) {
+  var m = P.length;
+  if (m === 0) return { map: {}, q1: 1, q2: 1, s1: [], s2: [] };
+  var lo = Math.max(1, Math.ceil(m / 4)), hi = Math.max(lo, Math.min(3, Math.floor(m / 2))); // 聊天卡牌只有 3 張桌
+  var W = [], a, b;
+  for (a = 0; a < m; a++) {
+    W.push([]);
+    for (b = 0; b < m; b++) {
+      var same = a !== b;
+      for (var k = 0; k < 3 && same; k++) if (stationOf(P[a], k) !== stationOf(P[b], k)) same = false;
+      W[a].push(3 * cnt[P[a]][P[b]] + (same ? 1 : 0));
+    }
+  }
+  function szCost(sz) { var c = 0; sz.forEach(function (z) { c += z === 2 ? 4 : z === 4 ? 3 : z === 1 ? 10 : z > 4 ? 30 : 0; }); return c; }
+  function cost(g1, g2) {
+    var c = 0;
+    for (var x = 0; x < m; x++) for (var y = x + 1; y < m; y++) {
+      var t1 = g1[x] === g1[y], t2 = g2[x] === g2[y];
+      if (t1) c += W[x][y]; if (t2) c += W[x][y]; if (t1 && t2) c += 100;
+    }
+    return c;
+  }
+  var best = null;
+  for (var q1 = lo; q1 <= hi; q1++) for (var q2 = lo; q2 <= hi; q2++) {
+    var r = rng(1000 + seed * 7 + m * 31 + q1 * 5 + q2), sz1 = sizesFor(m, q1), sz2 = sizesFor(m, q2), g1 = [], g2 = [], t, z, s;
+    for (t = 0; t < q1; t++) for (z = 0; z < sz1[t]; z++) g1.push(t);
+    for (t = 0; t < q2; t++) for (z = 0; z < sz2[t]; z++) g2.push(t);
+    for (s = g2.length - 1; s > 0; s--) { var j = Math.floor(r() * (s + 1)), tmp = g2[s]; g2[s] = g2[j]; g2[j] = tmp; }
+    var cur = cost(g1, g2);
+    for (var it = 0; it < 2500; it++) {
+      var h = r() < 0.5 ? g1 : g2, x2 = Math.floor(r() * m), y2 = Math.floor(r() * m);
+      if (h[x2] === h[y2]) continue;
+      var tt = h[x2]; h[x2] = h[y2]; h[y2] = tt;
+      var nc = cost(g1, g2);
+      if (nc <= cur) cur = nc; else { tt = h[x2]; h[x2] = h[y2]; h[y2] = tt; }
+    }
+    var tot = cur + szCost(sz1) + szCost(sz2);
+    if (!best || tot < best.c) best = { c: tot, g1: g1.slice(), g2: g2.slice(), q1: q1, q2: q2, sz1: sz1, sz2: sz2 };
+  }
+  var map = {};
+  for (var p = 0; p < m; p++) map[P[p]] = [best.g1[p] + 1, best.g2[p] + 1];
+  return { map: map, q1: best.q1, q2: best.q2, s1: best.sz1, s2: best.sz2 };
+}
+function cardPlan(N0, T) {
+  var key = N0 + "_" + T; if (CPLANS[key]) return CPLANS[key];
+  var cnt = [], i, r;
+  for (i = 0; i < N0; i++) cnt.push(new Int8Array(N0));
+  for (r = 0; r < 6; r++) {
+    var g = {};
+    for (i = 0; i < N0; i++) { var t = tableOf(i, r, N0, T); (g[t] = g[t] || []).push(i); }
+    for (var kk in g) for (var a = 0; a < g[kk].length; a++) for (var b = 0; b < g[kk].length; b++) if (a !== b) cnt[g[kk][a]][g[kk][b]]++;
+  }
+  var out = [];
+  for (var k = 0; k < 3; k++) {
+    var P = []; for (i = 0; i < N0; i++) if (stationOf(i, k) === 1) P.push(i);
+    out.push(planOne(P, cnt, k));
+  }
+  return (CPLANS[key] = out);
+}
+// 回傳 [第一輪討論的卡牌桌, 換組後的卡牌桌]（1 起算，只有 3 張桌）。鎖定後才到的人依序補進各桌
+function cardOf(i, k, N0, T) {
+  var P = cardPlan(N0, T)[k];
+  if (P.map[i]) return P.map[i];
+  var e = i - N0;
+  return [e % P.q1 + 1, (e + 1) % P.q2 + 1];
+}
+
+// ===== 活動環節（可修改）=====
+var STEPS = [
+  { t: "入場・領名牌", k: "in" },
+  { t: "Hashtag 破冰・第 1 輪", k: "tb", r: 0 },
+  { t: "Hashtag 破冰・第 2 輪", k: "tb", r: 1 },
+  { t: "Hashtag 破冰・第 3 輪", k: "tb", r: 2 },
+  { t: "最近關注的事・第 1 輪", k: "tb", r: 3 },
+  { t: "最近關注的事・第 2 輪", k: "tb", r: 4 },
+  { t: "最近關注的事・第 3 輪", k: "tb", r: 5 },
+  { t: "攤位探索・第 1 輪", k: "bo", r: 0, half: 1 },
+  { t: "攤位探索・第 1 輪（聊天卡牌換組）", k: "bo", r: 0, half: 2 },
+  { t: "攤位探索・第 2 輪", k: "bo", r: 1, half: 1 },
+  { t: "攤位探索・第 2 輪（聊天卡牌換組）", k: "bo", r: 1, half: 2 },
+  { t: "攤位探索・第 3 輪", k: "bo", r: 2, half: 1 },
+  { t: "攤位探索・第 3 輪（聊天卡牌換組）", k: "bo", r: 2, half: 2 },
+  { t: "好感小卡撰寫", k: "card" },
+  { t: "自由交流收尾", k: "free" },
+  { t: "活動結束・撤場", k: "end" }
+];
+var STATIONS = [
+  { n: "攤位①", name: "無光聊天", hint: "工作人員會帶你入座、戴眼罩" },
+  { n: "攤位②", name: "聊天卡牌", hint: "站立桌，三到四人一組抽卡聊" },
+  { n: "攤位③", name: "肢體互動", hint: "空地區，活動身體的遊戲" }
+];
+// ============================
+var S = { step: 0, seat: 0, N: 0, N0: 0, T: 6, over: 0 }, loaded = false, full = false, claiming = false, flashUntil = 0;
+var tok = null, cached = 0;
+try { tok = localStorage.getItem("tok"); cached = parseInt(localStorage.getItem("seat"), 10) || 0; } catch (e) {}
+if (!tok) {
+  tok = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  try { localStorage.setItem("tok", tok); } catch (e) {}
+}
+function call(fn, args, ok) {
+  var r = google.script.run.withSuccessHandler(ok).withFailureHandler(function () {});
+  r[fn].apply(r, args);
+}
+function n0() { return S.N0 || S.N; }
+function ctab(n) { return "卡牌桌 " + n; }
+function where(i, s) {
+  if (s.k === "tb") return tableOf(i, s.r, n0(), S.T) + " 桌";
+  var st = stationOf(i, s.r);
+  if (st !== 1) return STATIONS[st].n;
+  var c = cardOf(i, s.r, n0(), S.T);
+  return STATIONS[1].n + "・" + ctab(c[0]) + " → " + ctab(c[1]);
+}
+// 這一步畫面上「要去哪」的簽名；簽名沒變就不用提醒
+function dest(st) {
+  if (!st.seat) return "";
+  var i = st.seat - 1, N0 = st.N0 || st.N, s = STEPS[Math.min(st.step, STEPS.length - 1)];
+  if (s.k === "tb") return "tb" + tableOf(i, s.r, N0, st.T);
+  if (s.k === "bo") { var x = stationOf(i, s.r); return "bo" + x + (x === 1 ? cardOf(i, s.r, N0, st.T)[s.half - 1] : ""); }
+  return s.k;
+}
+
+function setState(s) {
+  var before = loaded && !HOSTKEY ? dest(S) : "";
+  S = s; loaded = true;
+  if (!HOSTKEY && before && dest(S) !== before) {
+    flashUntil = Date.now() + 30000;
+    try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
+  }
+  if (s.seat) { try { localStorage.setItem("seat", String(s.seat)); } catch (e) {} }
+}
+
+function renderGuest() {
+  if (full) { app.innerHTML = '<div class="hero"><div class="mid">號碼已發完</div><div class="lab">請找工作人員協助</div></div>'; return; }
+  if (!loaded || !S.seat) { app.innerHTML = '<div class="hero"><div class="lab">' + (cached && !loaded ? "你的號碼是 " + cached + "，載入中…" : "載入中…") + '</div></div>'; return; }
+  var me = S.seat, i = me - 1;
+  var s = STEPS[Math.min(S.step, STEPS.length - 1)], cls = Date.now() < flashUntil ? "hero flash" : "hero", top = "";
+  if (s.k === "in") {
+    top = '<div class="' + cls + '"><div class="lab">你的號碼</div><div class="big">' + me + '</div><div class="lab">請領取名牌，自由熟悉場地與攤位</div></div>';
+  } else if (s.k === "tb") {
+    top = '<div class="' + cls + '"><div class="lab">' + s.t + '・請前往</div><div class="big">' + tableOf(i, s.r, n0(), S.T) + '<small> 桌</small></div><div class="lab">站著聊，換桌時間請依畫面移動</div></div>';
+  } else if (s.k === "bo") {
+    var si = stationOf(i, s.r), st = STATIONS[si], extra = st.hint;
+    if (si === 1) {
+      var c = cardOf(i, s.r, n0(), S.T), now = c[s.half - 1];
+      extra = (s.half === 2 ? "換組！請移到 " : "第一輪討論在 ") + '<b style="font-size:20px">' + ctab(now) + '</b>' + (s.half === 1 ? "<br>中途會換組，換組時畫面會通知你" : "");
+    }
+    top = '<div class="' + cls + '"><div class="lab">' + s.t.replace("（聊天卡牌換組）", "") + '・請前往</div><div class="mid" style="font-size:52px">' + st.n + '</div><div class="mid" style="font-size:26px;margin-top:0">' + st.name + '</div><div class="lab">' + extra + '</div></div>';
+  } else if (s.k === "card") {
+    top = '<div class="' + cls + '"><div class="mid">好感小卡時間</div><div class="lab">自由填寫，發給你有好感的人</div></div>';
+  } else if (s.k === "free") {
+    top = '<div class="' + cls + '"><div class="mid">自由交流</div><div class="lab">延續聊天，交換聯絡方式</div></div>';
+  } else {
+    top = '<div class="' + cls + '"><div class="mid">謝謝你今天來 ✦</div><div class="lab">活動結束，路上小心</div></div>';
+  }
+  var list = "";
+  if (S.step >= 1) {
+    list = '<h2>你的完整路線</h2>';
+    STEPS.forEach(function (x, idx) {
+      if ((x.k !== "tb" && x.k !== "bo") || x.half === 2) return;
+      list += '<div class="row' + (idx === S.step ? ' now' : '') + '"><span>' + x.t + '</span><b>' + where(i, x) + '</b></div>';
+    });
+  }
+  app.innerHTML = '<h1>活動指引</h1><p class="sub">你的號碼是 ' + me + ' 號</p>' + top + list;
+}
+
+var armed = false;
+function counts() {
+  var out = [];
+  for (var k = 0; k < 3; k++) { var c = [0, 0, 0]; for (var i = 0; i < S.N; i++) c[stationOf(i, k)]++; out.push(c); }
+  return out;
+}
+function renderHost() {
+  var s = STEPS[Math.min(S.step, STEPS.length - 1)], locked = !!S.N0;
+  var h = '<h1>主持人控制台</h1><p class="sub cnt">已領號碼 ' + S.N + ' 人・' + (locked ? "已鎖定 " + S.N0 + " 人／" + S.T + " 桌" : "尚未鎖定（按下一步進入破冰時鎖定）") + '</p>';
+  h += '<div class="ctl"><span>桌數</span><select id="tbs"' + (locked ? " disabled" : "") + '><option value="0">自動（' + autoT(S.N) + '）</option>';
+  for (var t = 3; t <= 8; t++) h += '<option value="' + t + '"' + (S.over === t ? " selected" : "") + '>' + t + '</option>';
+  h += '</select><span>移除第</span><input id="rmn" type="number" min="1"><span>號</span><button id="rm"' + (locked ? " disabled" : "") + '>移除</button></div>';
+  h += '<div class="hero"><div class="lab">目前環節（' + (S.step + 1) + ' / ' + STEPS.length + '）</div><div class="mid" style="font-size:28px">' + s.t + '</div></div>';
+  if (s.k === "bo") {
+    var c = counts()[s.r], odd = c[0] % 2;
+    h += '<p class="cnt">本輪人數：①無光聊天 ' + c[0] + '・②聊天卡牌 ' + c[1] + '・③肢體互動 ' + c[2] + '</p>' + (odd ? '<p class="warn">無光聊天是奇數，需要一組三人或工作人員補位</p>' : "");
+    if (locked) { var cp = cardPlan(S.N0, S.T)[s.r]; h += '<p class="cnt">聊天卡牌分桌：第一輪討論 ' + cp.s1.join("／") + ' 人，換組後 ' + cp.s2.join("／") + ' 人</p>'; }
+  }
+  h += '<div class="nav"><button class="pv" id="pv">← 上一步</button><button id="nx">下一步 →</button></div><h2>點選可直接跳到該環節</h2>';
+  STEPS.forEach(function (x, i) { h += '<div class="row h' + (i === S.step ? ' now' : '') + '" data-i="' + i + '"><span>' + x.t + '</span></div>'; });
+  h += '<button class="link" id="rs">' + (armed ? "再按一次確認清空" : "重置全部（清空號碼）") + '</button>';
+  app.innerHTML = h;
+  document.getElementById("pv").onclick = function () { go(S.step - 1); };
+  document.getElementById("nx").onclick = function () { go(S.step + 1); };
+  document.getElementById("tbs").onchange = function () { call("hostTables", [HOSTKEY, this.value], function (s2) { setState(s2); render(); }); };
+  document.getElementById("rm").onclick = function () { var v = document.getElementById("rmn").value; if (v) call("hostRemove", [HOSTKEY, v], function (s2) { setState(s2); render(); }); };
+  app.querySelectorAll(".h").forEach(function (r) { r.onclick = function () { go(parseInt(r.dataset.i, 10)); }; });
+  document.getElementById("rs").onclick = function () {
+    if (!armed) { armed = true; renderHost(); setTimeout(function () { armed = false; renderHost(); }, 4000); return; }
+    armed = false; call("hostReset", [HOSTKEY], function (s2) { setState(s2); render(); });
+  };
+}
+function go(i) {
+  i = Math.max(0, Math.min(STEPS.length - 1, i));
+  call("hostSet", [HOSTKEY, i], function (s2) { setState(s2); render(); });
+}
+
+function render() {
+  if (HOSTKEY) { var a = document.activeElement; if (a && (a.id === "rmn")) return; renderHost(); } else renderGuest();
+}
+function refresh() {
+  call("getState", [HOSTKEY ? "" : tok, HOSTKEY], function (s) {
+    var ch = s.step !== S.step || s.seat !== S.seat || s.N0 !== S.N0 || s.T !== S.T;
+    setState(s);
+    if (!HOSTKEY && !s.seat && !claiming) {
+      claiming = true;
+      call("getSeat", [tok], function (r) { claiming = false; if (r.full) full = true; else S.seat = r.seat; render(); refresh(); });
+    }
+    if (ch || HOSTKEY || Date.now() < flashUntil + 1500) render();
+  });
+}
+
+render();
+refresh();
+setInterval(refresh, 6000 + Math.floor(Math.random() * 3000));
+setInterval(function () { if (!HOSTKEY && flashUntil && Date.now() > flashUntil) { flashUntil = 0; render(); } }, 1000);
+</script>
+</body>
+</html>
